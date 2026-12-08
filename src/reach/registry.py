@@ -53,6 +53,9 @@ __all__ = [
 #: Minimum character length for valid bearer access tokens.
 _MIN_TOKEN_LENGTH: Final = 16
 
+#: Default socket timeout in seconds for each Agent Registry HTTP request.
+_DEFAULT_REQUEST_TIMEOUT_S: Final = 30.0
+
 
 class RegistryError(RuntimeError):
     """Base exception for Google Cloud Agent Registry operations."""
@@ -252,13 +255,15 @@ class RegistryClient:
         backoff_factor: float = 0.5,
         token_ttl_seconds: float = 3000.0,
         allow_custom_host: bool = False,
+        timeout_s: float = _DEFAULT_REQUEST_TIMEOUT_S,
     ) -> None:
-        """Initialize RegistryClient with optional bearer token and retry settings."""
+        """Initialize RegistryClient with optional bearer token, retry, and timeout settings."""
         self.token = token
         self.base_url = self._validate_base_url(base_url, allow_custom_host=allow_custom_host)
         self.max_retries = max_retries
         self.backoff_factor = backoff_factor
         self.token_ttl_seconds = token_ttl_seconds
+        self.timeout_s = timeout_s
         self._cached_token: str | None = None
         self._cached_token_expiry: float = 0.0
 
@@ -324,7 +329,7 @@ class RegistryClient:
                 },
             )
             try:
-                with urllib.request.urlopen(req) as resp:  # noqa: S310
+                with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:  # noqa: S310
                     raw = resp.read().decode("utf-8")
                     return json.loads(raw)  # type: ignore[no-any-return]
             except urllib.error.HTTPError as http_err:
@@ -343,6 +348,13 @@ class RegistryClient:
             except urllib.error.URLError as url_err:
                 msg = f"Failed to connect to Agent Registry endpoint ({url}): {url_err.reason}"
                 raise RegistryError(msg) from url_err
+            except TimeoutError as timeout_err:
+                # Raised directly (not wrapped in URLError) when the response stalls.
+                msg = (
+                    f"Agent Registry request timed out after {self.timeout_s}s "
+                    f"waiting for a response from {url}"
+                )
+                raise RegistryError(msg) from timeout_err
 
         msg = f"Agent Registry request exceeded maximum retries for {url}"
         raise RegistryError(msg)
