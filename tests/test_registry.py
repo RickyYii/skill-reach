@@ -530,6 +530,13 @@ def test_client_request_times_out_on_unresponsive_endpoint() -> None:
     assert "timed out" in str(outcome[0])
 
 
+@pytest.mark.parametrize("timeout_s", [0, 0.0, -1.0])
+def test_client_rejects_non_positive_timeout(timeout_s: float) -> None:
+    """Verify a timeout that would make the socket non-blocking or invalid is refused."""
+    with pytest.raises(ValueError, match="timeout_s must be greater than 0"):
+        RegistryClient(token="mock-token", timeout_s=timeout_s)  # noqa: S106
+
+
 def test_client_get_skill() -> None:
     """Verify get_skill fetches single skill resource."""
     client = RegistryClient(token="mock-token")  # noqa: S106

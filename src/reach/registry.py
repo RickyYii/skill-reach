@@ -258,6 +258,10 @@ class RegistryClient:
         timeout_s: float = _DEFAULT_REQUEST_TIMEOUT_S,
     ) -> None:
         """Initialize RegistryClient with optional bearer token, retry, and timeout settings."""
+        if timeout_s <= 0:
+            # urlopen(timeout=0) puts the socket in non-blocking mode instead of bounding the wait.
+            msg = f"Agent Registry timeout_s must be greater than 0, got: {timeout_s!r}"
+            raise ValueError(msg)
         self.token = token
         self.base_url = self._validate_base_url(base_url, allow_custom_host=allow_custom_host)
         self.max_retries = max_retries
