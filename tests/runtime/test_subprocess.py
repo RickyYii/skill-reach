@@ -272,7 +272,7 @@ def _orphan_holding_stdout_cmd(tmp_path: Path, *, emit_hit: bool, hold_s: int = 
     script = tmp_path / "orphan.sh"
     hit = "printf 'HIT\\n'\n" if emit_hit else ""
     script.write_text(f"trap '' TERM\nsleep 0.3\n{hit}exec sleep {hold_s}\n", encoding="utf-8")
-    return ["sh", "-c", f"sh {script} & exit 0"]
+    return ["sh", "-c", 'sh "$1" & exit 0', "sh", str(script)]
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX process groups only")
