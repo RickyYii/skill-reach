@@ -380,7 +380,10 @@ def parse_stream(lines: Iterable[str], early_exit: bool = False) -> StreamSummar
     turn_tokens: dict[str, int] = {}
     subtype: str | None = None
     retries = 0
-    assistant_turns = 0
+    assistant_events = 0
+    # Claude Code emits one "assistant" event per content block, all sharing the API
+    # message's id, so turns are counted by distinct message id rather than by event.
+    turn_ids: set[str] = set()
 
     for event in iter_json_lines(lines):
         match event.get("type"):
@@ -391,18 +394,19 @@ def parse_stream(lines: Iterable[str], early_exit: bool = False) -> StreamSummar
             case "system" if event.get("subtype") == "api_retry":
                 retries += 1
             case "assistant":
-                assistant_turns += 1
+                assistant_events += 1
                 invs, ths = _parse_assistant_event(event)
                 invocations += invs
                 reasoning += ths
                 msg = event.get("message")
+                msg_id = (
+                    str(msg["id"])
+                    if isinstance(msg, dict) and msg.get("id")
+                    else f"turn_{assistant_events}"
+                )
+                turn_ids.add(msg_id)
                 usage = msg.get("usage") if isinstance(msg, dict) else event.get("usage")
                 if (toks := _extract_usage_prompt_tokens(usage)) is not None:
-                    msg_id = (
-                        str(msg["id"])
-                        if isinstance(msg, dict) and msg.get("id")
-                        else f"turn_{assistant_turns}"
-                    )
                     turn_tokens[msg_id] = max(turn_tokens.get(msg_id, 0), toks)
             case "result":
                 subtype, cost, duration = _parse_result_event(event)
@@ -426,7 +430,7 @@ def parse_stream(lines: Iterable[str], early_exit: bool = False) -> StreamSummar
         observed_tools=tools,
         invoked_skills=invocations,
         early_exit=early_exit,
-        turns_taken=max(1, assistant_turns),
+        turns_taken=max(1, len(turn_ids)),
         reasoning=reasoning,
         resolved_model=resolved_model,
         cost_usd=cost,

@@ -952,6 +952,39 @@ def test_claude_code_parallel_tool_calls_counts_single_turn(
     assert outcome.turns_taken == 1
 
 
+def test_content_blocks_of_one_message_count_as_one_turn() -> None:
+    """Verify per-block assistant events sharing a message id count as a single turn."""
+    lines = [
+        json.dumps(event)
+        for event in (
+            {"type": "system", "subtype": "init", "skills": ["pdf"], "tools": ["Skill"]},
+            {
+                "type": "assistant",
+                "message": {"id": "msg_1", "content": [{"type": "text", "text": "Checking."}]},
+            },
+            {
+                "type": "assistant",
+                "message": {
+                    "id": "msg_1",
+                    "content": [
+                        {"type": "tool_use", "name": "Skill", "input": {"skill": "pdf"}},
+                    ],
+                },
+            },
+            {
+                "type": "assistant",
+                "message": {"id": "msg_2", "content": [{"type": "text", "text": "Done."}]},
+            },
+            {"type": "result", "subtype": "success", "num_turns": 2, "total_cost_usd": 0.01},
+        )
+    ]
+
+    summary = parse_stream(lines)
+
+    assert summary.invoked_skills == ("pdf",)
+    assert summary.turns_taken == 2
+
+
 def test_claude_code_multi_turn_abstention_counts_all_turns(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
